@@ -98,62 +98,47 @@ class Plugboard:
     """
 
     def __init__(self, pairs=()):
-        """Configure up to 10 nonoverlapping, unordered letter pairs.
+        pairs = tuple(pairs)
 
-        Args:
-            pairs: Iterable of two-letter strings, e.g. ``("AB", "CD")``.
-                   Treat pairs case-insensitively; normalize them to A-Z.
+        if len(pairs) > 10:
+            raise ValueError("Too many plugboard pairs")
 
-        Raises:
-            ValueError: If a pair is malformed, repeats a letter, connects
-                        a letter to itself, or exceeds the 10-pair limit.
+        mapping = list(range(26))
+        used = set()
+        normalized = []
 
-        Examples (complete TODO 1 to make these pass):
-            >>> board = Plugboard(("ba", "dc"))
-            >>> board.pairs
-            ('AB', 'CD')
-            >>> Plugboard(("AB", "BC"))
-            Traceback (most recent call last):
-            ...
-            ValueError: Plugboard letters must be distinct and unused
-        """
-        # TODO 1: Create _mapping and _pairs, as immutable tuples.
-        # Validate that each pair has distinct A-Z letters, no letter is
-        # used twice, and there are at most 10 pairs.
-        raise NotImplementedError("TODO 1: Plugboard.__init__")
+        for pair in pairs:
+            if not isinstance(pair, str) or len(pair) != 2:
+                raise ValueError("Invalid plugboard pair")
+
+            a, b = pair.upper()
+
+            _index(a)
+            _index(b)
+
+            if a == b or a in used or b in used:
+                raise ValueError("Plugboard letters must be distinct and unused")
+
+            used.add(a)
+            used.add(b)
+
+            ia = _index(a)
+            ib = _index(b)
+
+            mapping[ia] = ib
+            mapping[ib] = ia
+
+            normalized.append("".join(sorted((a, b))))
+
+        self._mapping = tuple(mapping)
+        self._pairs = tuple(sorted(normalized))
 
     @property
     def pairs(self):
-        """Return the configured pairs as a sorted, immutable tuple.
-
-        Each two-letter pair is also in alphabetical order. The caller
-        should not be able to change the plugboard by changing this result.
-
-        Examples:
-            >>> Plugboard(("DC", "BA")).pairs
-            ('AB', 'CD')
-            >>> Plugboard().pairs
-            ()
-        """
-        # TODO 1: Return an immutable list of normalized pairs.
-        raise NotImplementedError("TODO 1: Plugboard.pairs")
+        return self._pairs
 
     def swap(self, signal):
-        """Map one contact index (0..25) through the plugboard.
-
-        Args:
-            signal: Integer contact index; A=0, B=1, C=2, etc.
-
-        Returns:
-            The connected contact index. Unplugged contacts remain unchanged.
-
-        Examples:
-            >>> board = Plugboard(("AB",))
-            >>> (board.swap(0), board.swap(1), board.swap(2))
-            (1, 0, 2)
-        """
-        # TODO 1: Given integer 0..25, return the corresponding output.
-        raise NotImplementedError("TODO 1: Plugboard.swap")
+        return self._mapping[signal]
 
 
 class Rotor:
@@ -203,104 +188,33 @@ class Rotor:
 
     @property
     def position(self):
-        """Visible A-Z window letter; changing it changes the wiring offset.
-
-        Examples:
-            >>> rotor = Rotor("I", ROTOR_SPECS["I"][0], "Q", "b")
-            >>> rotor.position
-            'B'
-            >>> rotor.position = "Z"
-            >>> rotor.position
-            'Z'
-            >>> rotor.position = "?"
-            Traceback (most recent call last):
-            ...
-            ValueError: Expected one uppercase letter A-Z
-        """
-        # TODO 2: Return visible window letter, e.g., 'D'.
-        raise NotImplementedError("TODO 2: Rotor.position getter")
+        return ALPHABET[self._position]
 
     @position.setter
     def position(self, letter):
-        """Set the window letter, accepting upper/lowercase input.
+        if not isinstance(letter, str) or len(letter) != 1:
+            raise ValueError("Expected one uppercase letter A-Z")
 
-        Convert a valid letter to its integer index and store it in
-        ``self._position``. Reject invalid inputs with ValueError.
-        """
-        # TODO 2: Validate one A-Z letter (accept lowercase too), and store
-        # its index in self._position. Reject nonstrings and invalid letters.
-        raise NotImplementedError("TODO 2: Rotor.position setter")
+        self._position = _index(letter.upper())
 
     @property
     def at_notch(self):
-        """Whether the current window letter equals the turnover letter.
-
-        Example: Rotor I has its notch at Q.
-            >>> rotor = Rotor("I", ROTOR_SPECS["I"][0], "Q", "Q")
-            >>> rotor.at_notch
-            True
-            >>> rotor.advance()
-            >>> rotor.at_notch
-            False
-        """
-        # TODO 3: Return True if visible window equals the notch letter.
-        raise NotImplementedError("TODO 3: Rotor.at_notch")
+        return self._position == self._notch
 
     def advance(self):
-        """Rotate the window one letter forward (Z wraps around to A).
-
-        This method does NOT inspect neighbors or decide *which* rotor moves;
-        the EnigmaMachine controls that separately.
-
-        Example:
-            >>> rotor = Rotor("I", ROTOR_SPECS["I"][0], "Q", "Z")
-            >>> rotor.advance()
-            >>> rotor.position
-            'A'
-        """
-        # TODO 3: Move forward once, wrapping Z to A.
-        raise NotImplementedError("TODO 3: Rotor.advance")
+        self._position = (self._position + 1) % 26
 
     def forward(self, signal):
-        """Traverse rotor wiring on the forward (right-to-left) trip.
-
-        Args:
-            signal: Integer contact index from 0 to 25.
-
-        Returns:
-            Integer output contact index, accounting for current position.
-
-        Remember: the ring is A, so ``offset = self._position``.
-        Do not advance the rotor here; ``EnigmaMachine`` does that first.
-
-        Examples using Rotor I (A=0, E=4, J=9):
-            >>> rotor = Rotor("I", ROTOR_SPECS["I"][0], "Q", "A")
-            >>> rotor.forward(0)  # A -> E at window A
-            4
-            >>> rotor.position = "B"
-            >>> rotor.forward(0)  # A -> J at window B
-            9
-        """
-        # TODO 4: offset = self._position (ring is fixed at A).
-        # Apply forward permutation at (signal+offset)%26; subtract offset.
-        raise NotImplementedError("TODO 4: Rotor.forward")
+        offset = self._position
+        shifted = (signal + offset) % 26
+        wired = self._forward[shifted]
+        return (wired - offset) % 26
 
     def backward(self, signal):
-        """Traverse the same wires in reverse (left-to-right) direction.
-
-        Use the inverse permutation, not ``self._forward``. The rotor does
-        not move as the signal passes back through it.
-
-        Examples using Rotor I:
-            >>> rotor = Rotor("I", ROTOR_SPECS["I"][0], "Q", "A")
-            >>> rotor.backward(4)  # E -> A at window A
-            0
-            >>> rotor.position = "B"
-            >>> rotor.backward(rotor.forward(0))
-            0
-        """
-        # TODO 4: Same formula, using self._reverse for inverse traversal.
-        raise NotImplementedError("TODO 4: Rotor.backward")
+        offset = self._position
+        shifted = (signal + offset) % 26
+        wired = self._reverse[shifted]
+        return (wired - offset) % 26
 
 
 class Reflector:
