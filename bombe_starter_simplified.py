@@ -39,17 +39,21 @@ def normalize(text: str) -> str:
 
 
 def crib_alignments(ciphertext: str, crib: str) -> list[int]:
-    """Return zero-based crib offsets without a same-letter collision.
+        ciphertext = normalize(ciphertext)
+        crib = normalize(crib)
 
-    >>> crib_alignments('QAXD', 'AB')
-    [0, 2]
-    >>> crib_alignments('AXYZ', 'A')
-    [1, 2, 3]
-    """
-    # TODO 1: Slide the crib over the ciphertext. Discard every offset
-    # with any plaintext/ciphertext letter collision (Enigma never
-    # enciphers a letter to itself). Return sorted zero-based offsets.
-    raise NotImplementedError('TODO 1: crib_alignments')
+        if not crib or len(crib) > len(ciphertext):
+            return []
+
+        alignments = []
+
+        for offset in range(len(ciphertext) - len(crib) + 1):
+            section = ciphertext[offset:offset + len(crib)]
+
+            if all(c != p for c, p in zip(section, crib)):
+                alignments.append(offset)
+
+        return alignments
 
 
 class CribMenu:
@@ -87,14 +91,17 @@ class CribMenu:
         return self._crib
 
     def degrees(self) -> dict[str, int]:
-        """Count incident edges; a repeated letter may make a useful test letter."""
-        # TODO 2: Return the incident edge count for each letter.
-        raise NotImplementedError('TODO 2: CribMenu.degrees')
+        degree = {}
+
+        for _, plain, cipher in self._edges:
+            degree[plain] = degree.get(plain, 0) + 1
+            degree[cipher] = degree.get(cipher, 0) + 1
+
+        return degree
 
     def suggested_test_letter(self) -> str:
-        """Choose a frequently occurring letter in the menu (ties alphabetical)."""
-        # TODO 2: Prefer the highest-degree letter; alphabetically on ties.
-        raise NotImplementedError('TODO 2: suggested_test_letter')
+        degree = self.degrees()
+        return min(degree, key=lambda letter: (-degree[letter], letter))
 
 
 def _core_tables(order: tuple[str, str, str], positions: str, last_index: int) -> list[tuple[int, ...]]:
@@ -156,20 +163,41 @@ class BombeSimulator:
         return CribMenu(self._ciphertext, self._crib, offset)
 
     def search_no_plugboard(self, orders=None, offsets=None, positions=None) -> list[tuple[tuple[str, str, str], str, int]]:
-        """Exhaustive exact search for a DISABLED plugboard.
+                if orders is None:
+                    orders = permutations(("I", "II", "III"))
 
-        Returns ALL matches as (order, initial windows, crib offset), sorted
-        in order of exploration. Candidates can be nonunique for short cribs.
+                if offsets is None:
+                    offsets = self.alignments()
 
-        >>> c = make_machine(positions='ABC').process_text('HELLOWORLD')
-        >>> ('I', 'II', 'III'), 'ABC', 0  # doctest: +SKIP
-        """
-        # TODO 3: Exhaustively try each allowed rotor order, three-letter
-        # starting windows, and valid crib offset using make_machine(...).
-        # Decrypt from index 0, since stepping before the crib still matters.
-        # Return ALL matches as (order_tuple, windows, offset), in exploration
-        # order, not just the first match.
-        raise NotImplementedError('TODO 3: search_no_plugboard')
+                if positions is None:
+                    positions = (
+                        a + b + c
+                        for a, b, c in product(ALPHABET, repeat=3)
+                    )
+                    
+                orders = tuple(orders)
+                offsets = tuple(offsets)
+                positions = tuple(positions)
+
+                matches = []
+
+                for order in orders:
+                    for windows in positions:
+                        machine = make_machine(
+                            positions=windows,
+                            pairs=(),
+                        order=order
+                        )
+
+                        plaintext = machine.process_text(self._ciphertext)
+
+                        for offset in offsets:
+                            section = plaintext[offset:offset + len(self._crib)]
+
+                            if section == self._crib:
+                                matches.append((tuple(order), windows, offset))
+
+                return matches
 
     def propagate(self, menu: CribMenu, order: tuple[str, str, str], positions: str,
                   test_letter: str, guessed_partner: str, max_pairs: int = 10) -> dict:
